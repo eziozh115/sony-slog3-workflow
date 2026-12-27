@@ -32,13 +32,30 @@ ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,pix_fmt,wid
 
 [Adobe 输入色彩空间说明](https://helpx.adobe.com/sg/premiere/desktop/correct-color/set-up-color-management/color-management-options.html) · [序列色彩管理](https://helpx.adobe.com/cn/premiere/desktop/correct-color/set-up-color-management/configuring-sequence-color-management.html)
 
+#### Premiere 2027 实测记录
+
+本例为保持剪辑一致，先按镜头表取出 17 段素材，裁切并用 csex 逐片匹配曝光和白平衡，保留 S-Log3，写为 10 位 ProRes 422 HQ 视频范围。合并的 488 帧中间片在 Premiere 中被识别为 Rec.709，所以必须手动覆盖输入。已核对源剪辑显示 Sony S-Log3/S-Gamut3.Cine 至 Rec.709，输入 LUT 为无，序列为直接 Rec.709 (SDR)。导出时匹配源尺寸和帧率，防止横屏预设产生黑边。
+
+导出的技术还原中间片按原帧数拆回 17 段，套用同一剪辑表。对照版在还原后使用 greenlight.cube 保持肤色、浅绿调整一致。白背景在这批镜头里偏暗，因此另做明快版。需要复现时，在下方 generate.py 生成的文件旁运行以下代码，使用 adfinish.cube **替代** greenlight.cube。曲线只适用于此例，请按新片波形重定黑白场。
+
+~~~python
+import numpy as np
+v=np.loadtxt('greenlight.cube',skiprows=1)*255
+y=v@np.array([.2126,.7152,.0722])
+d=v-y[:,None]
+l=np.interp(y,[0,22,40,65,90,120,155,185,205,218,232,255],[1,5,17,46,83,129,178,219,240,247,251,255])
+s=np.minimum(1.16,np.minimum((255-l)/np.maximum(d.max(1),.01),l/np.maximum(-d.min(1),.01)))
+out=l[:,None]+d*s[:,None]
+np.savetxt('adfinish.cube',(out/255).clip(0,1),fmt='%.7f',header='LUT_3D_SIZE 65',comments='')
+~~~
+
 ### Resolve 对照
 
 未自动管理的 DaVinci YRGB 项目中，先校曝光和白平衡，再用 Color Space Transform。输入 Sony S-Gamut3.Cine 和 Sony S-Log3，输出 Rec.709 和 Gamma 2.4。可先试 DaVinci 色调映射和 Saturation Compression，再看红色、高光和暗部。已做自动转换的项目避免重复套用。此路径和 Premiere 均不加下方 csex、cs24 或 Sony 709(800%)、s709 还原 LUT。
 
 ### G24 样片实测路径
 
-把下方代码保存为 generate.py，在空目录用安装了 NumPy 的 Python 3 执行 `python generate.py`。生成 3 张逐片曝光与白平衡表、1 张自定义色彩转换表和 1 张二调表。此实现包含黑位、通道增益、高光和色域压缩，不能当成 Resolve CST 或 Adobe 原生算法的精确复刻。
+把本节下方代码保存为 generate.py，在空目录用安装了 NumPy 的 Python 3 执行 `python generate.py`。生成 3 张逐片曝光与白平衡表、1 张自定义色彩转换表和 1 张二调表。此实现包含黑位、通道增益、高光和色域压缩，不能当成 Resolve CST 或 Adobe 原生算法的精确复刻。
 
 | 文件 | 本例参数与用途 |
 | --- | --- |
